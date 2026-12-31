@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 | @codelinestudio</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #090c12;
+      color: #e6edf3;
+      font-family: ui-monospace, SFMono-Regular, 'Cascadia Code', Consolas, 'Courier New', monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-x: hidden;
+    }
+
+    canvas#snow,
+    canvas#matrix {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    canvas#snow {
+      z-index: 0;
+    }
+
+    canvas#matrix {
+      z-index: 18;
+      opacity: 0;
+      background: #021208;
+      transition: opacity 0.6s ease;
+    }
+
+    canvas#matrix.show {
+      opacity: 1;
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 660px;
+    }
+
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      transition: opacity 0.55s ease, filter 0.55s ease, transform 0.55s ease;
+    }
+
+    .workspace.dimmed {
+      opacity: 0.16;
+      filter: blur(2px) saturate(0.6);
+      transform: scale(0.985);
+      pointer-events: none;
+    }
+
+    .window {
+      background: #12161f;
+      border: 1px solid #2b3240;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #0c0f16;
+      border-bottom: 1px solid #2b3240;
+      font-size: 12px;
+      color: #8b949e;
+    }
+
+    .dots {
+      display: flex;
+      gap: 7px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .dot.r { background: #ff5f56; }
+    .dot.y { background: #ffbd2e; }
+    .dot.g { background: #27c93f; }
+
+    .screen {
+      padding: 22px 24px 24px;
+      min-height: 122px;
+    }
+
+    .console-line {
+      font-size: 16px;
+      line-height: 1.6;
+      color: #c9d1d9;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .prompt {
+      color: #3fb950;
+      margin-right: 10px;
+      font-weight: 700;
+    }
+
+    .typed-fn { color: #d2a8ff; }
+    .typed-str { color: #a5d6ff; }
+    .typed-par { color: #e6edf3; }
+
+    .cursor {
+      display: inline-block;
+      width: 9px;
+      height: 18px;
+      background: #58a6ff;
+      margin-left: 2px;
+      animation: blink 0.85s steps(1) infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    .run-slot {
+      margin-top: 20px;
+      min-height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn {
+      background: #22c55e;
+      color: #052e16;
+      border: none;
+      padding: 12px 26px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(34, 197, 94, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease, opacity 0.3s ease;
+    }
+
+    .btn:hover,
+    .btn.hover-sim {
+      background: #4ade80;
+      transform: translateY(-2px);
+      box-shadow: 0 0 34px rgba(74, 222, 128, 0.65);
+    }
+
+    .btn.click-sim {
+      transform: scale(0.96);
+    }
+
+    .btn-ghost {
+      background: rgba(2, 20, 10, 0.78);
+      color: #bbf7d0;
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-ghost:hover {
+      border-color: #4ade80;
+      color: #ffffff;
+    }
+
+    /* Клавиатура и руки */
+    .desk {
+      position: relative;
+      background: #12161f;
+      border: 1px solid #2b3240;
+      border-radius: 12px;
+      padding: 16px 16px 28px;
+      overflow: hidden;
+    }
+
+    .keyboard {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .key {
+      min-width: 34px;
+      height: 32px;
+      background: #1c2230;
+      border: 1px solid #30384a;
+      border-bottom: 3px solid #0b0e14;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: #8b949e;
+      transition: transform 0.08s ease, background 0.08s ease, color 0.08s ease;
+    }
+
+    .key.wide { min-width: 58px; }
+    .key.space { min-width: 190px; }
+
+    .key.active {
+      background: #38bdf8;
+      color: #082f49;
+      border-color: #7dd3fc;
+      transform: translateY(2px);
+      font-weight: 700;
+    }
+
+    .hand {
+      position: absolute;
+      bottom: -8px;
+      width: 120px;
+      height: 82px;
+      z-index: 2;
+      pointer-events: none;
+      transition: transform 0.12s ease;
+    }
+    .hand-left { left: 16%; transform-origin: bottom center; }
+    .hand-right { right: 16%; transform-origin: bottom center; }
+    .hand-left.tap { transform: translate(12px, -18px) rotate(6deg); }
+    .hand-right.tap { transform: translate(-12px, -18px) rotate(-6deg); }
+
+    /* Курсор мыши */
+    .mouse-cursor {
+      position: fixed;
+      width: 24px;
+      height: 24px;
+      z-index: 30;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(1);
+      transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  top 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.25s ease,
+                  transform 0.12s ease;
+      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.7));
+    }
+    .mouse-cursor.visible { opacity: 1; }
+    .mouse-cursor.clicking { transform: translate(-50%, -50%) scale(0.84); }
+
+    /* Прозрачный слой с кнопкой Пуск */
+    .launch-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(9, 12, 18, 0.38);
+      backdrop-filter: blur(2px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+    }
+
+    .launch-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .launch-label {
+      font-size: 13px;
+      color: #cbd5e1;
+      background: rgba(18, 22, 31, 0.85);
+      border: 1px solid #30384a;
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    .btn-launch {
+      padding: 15px 34px;
+      font-size: 16px;
+      border-radius: 10px;
+    }
+
+    /* Сцена с символьной ёлкой поверх Матрицы 0 и 1 */
+    .tree-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+    }
+
+    .tree-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .tree-card {
+      width: 100%;
+      max-width: 600px;
+      background: rgba(2, 18, 8, 0.82);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      border-radius: 16px;
+      padding: 24px 20px 26px;
+      text-align: center;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), 0 0 40px rgba(34, 197, 94, 0.18);
+      backdrop-filter: blur(4px);
+    }
+
+    .tree-ascii {
+      display: inline-block;
+      text-align: center;
+      font-family: 'Courier New', Consolas, monospace;
+      font-size: 17px;
+      line-height: 1.22;
+      white-space: pre;
+      font-weight: 700;
+      margin: 4px 0 18px;
+      user-select: none;
+    }
+
+    .t-row {
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .t-row.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .star {
+      color: #fde047;
+      text-shadow: 0 0 12px #facc15, 0 0 24px #f59e0b;
+    }
+
+    .l { color: #22c55e; text-shadow: 0 0 6px rgba(34, 197, 94, 0.55); }
+    .lh { color: #86efac; text-shadow: 0 0 8px rgba(134, 239, 172, 0.65); }
+
+    .r { color: #ff4d6d; text-shadow: 0 0 10px #ff4d6d; animation: bulb 1.0s infinite alternate; }
+    .b { color: #38bdf8; text-shadow: 0 0 10px #38bdf8; animation: bulb 1.2s infinite alternate 0.25s; }
+    .y { color: #fde047; text-shadow: 0 0 10px #fde047; animation: bulb 1.1s infinite alternate 0.5s; }
+    .p { color: #e879f9; text-shadow: 0 0 10px #e879f9; animation: bulb 1.3s infinite alternate 0.75s; }
+
+    .tr { color: #b45309; text-shadow: 0 0 5px rgba(180, 83, 9, 0.45); }
+    .gr { color: #4ade80; opacity: 0.7; }
+
+    @keyframes bulb {
+      0% { opacity: 0.45; }
+      100% { opacity: 1; }
+    }
+
+    .after {
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .after.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .title {
+      font-size: 22px;
+      font-weight: 800;
+      color: #ecfdf5;
+      text-shadow: 0 0 16px rgba(34, 197, 94, 0.45);
+      margin-bottom: 8px;
+    }
+
+    .wish {
+      font-size: 14px;
+      color: #bbf7d0;
+      line-height: 1.55;
+      min-height: 46px;
+      margin-bottom: 18px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .footer {
+      margin-top: 14px;
+      font-size: 12px;
+      color: #4ade80;
+      opacity: 0.65;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="snow"></canvas>
+  <canvas id="matrix"></canvas>
+
+  <div class="wrap">
+    <div class="workspace" id="workspace">
+      <div class="window">
+        <div class="topbar">
+          <div class="dots">
+            <span class="dot r"></span>
+            <span class="dot y"></span>
+            <span class="dot g"></span>
+          </div>
+          <span>newyear_2027.py — @codelinestudio</span>
+          <span>Python 3</span>
+        </div>
+
+        <div class="screen">
+          <div class="console-line">
+            <span class="prompt">&gt;&gt;&gt;</span>
+            <span id="typed"></span>
+            <span class="cursor" id="cursor"></span>
+          </div>
+
+          <div class="run-slot">
+            <button class="btn" id="inlineRunBtn" style="opacity:0; pointer-events:none;">
+              Пуск
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="desk" id="desk">
+        <div class="keyboard">
+          <div class="kb-row">
+            <div class="key" data-k="q">Q</div><div class="key" data-k="w">W</div><div class="key" data-k="e">E</div>
+            <div class="key" data-k="r">R</div><div class="key" data-k="t">T</div><div class="key" data-k="y">Y</div>
+            <div class="key" data-k="u">U</div><div class="key" data-k="i">I</div><div class="key" data-k="o">O</div>
+            <div class="key" data-k="p">P</div><div class="key" data-k="2">2</div><div class="key" data-k="0">0</div>
+            <div class="key" data-k="7">7</div>
+          </div>
+          <div class="kb-row">
+            <div class="key" data-k="a">A</div><div class="key" data-k="s">S</div><div class="key" data-k="d">D</div>
+            <div class="key" data-k="f">F</div><div class="key" data-k="g">G</div><div class="key" data-k="h">H</div>
+            <div class="key" data-k="j">J</div><div class="key" data-k="k">K</div><div class="key" data-k="l">L</div>
+            <div class="key" data-k="(">(</div><div class="key" data-k=")">)</div><div class="key" data-k='"'>"</div>
+          </div>
+          <div class="kb-row">
+            <div class="key wide" data-k="shift">Shift</div>
+            <div class="key" data-k="z">Z</div><div class="key" data-k="x">X</div><div class="key" data-k="c">C</div>
+            <div class="key" data-k="v">V</div><div class="key" data-k="b">B</div><div class="key" data-k="n">N</div>
+            <div class="key" data-k="m">M</div><div class="key" data-k=",">,</div><div class="key" data-k="!">!</div>
+            <div class="key wide" data-k="enter">Enter</div>
+          </div>
+          <div class="kb-row">
+            <div class="key space" data-k=" ">Space</div>
+          </div>
+        </div>
+
+        <svg class="hand hand-left" id="handLeft" viewBox="0 0 120 82" fill="none">
+          <path d="M18 82 C16 62 24 44 38 34 L46 18 C49 12 57 14 55 21 L51 36 L60 15 C63 9 71 12 69 19 L63 38 L74 22 C78 17 85 21 81 27 L71 45 L82 36 C87 32 92 38 87 44 L70 60 C62 68 58 76 58 82 Z" fill="#f1c27d" stroke="#c68642" stroke-width="2.5"/>
+          <path d="M14 82 L60 82 L58 68 L18 68 Z" fill="#1f2937" stroke="#374151" stroke-width="2"/>
+        </svg>
+
+        <svg class="hand hand-right" id="handRight" viewBox="0 0 120 82" fill="none">
+          <g transform="translate(120,0) scale(-1,1)">
+            <path d="M18 82 C16 62 24 44 38 34 L46 18 C49 12 57 14 55 21 L51 36 L60 15 C63 9 71 12 69 19 L63 38 L74 22 C78 17 85 21 81 27 L71 45 L82 36 C87 32 92 38 87 44 L70 60 C62 68 58 76 58 82 Z" fill="#f1c27d" stroke="#c68642" stroke-width="2.5"/>
+            <path d="M14 82 L60 82 L58 68 L18 68 Z" fill="#1f2937" stroke="#374151" stroke-width="2"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Прозрачный слой с кнопкой Пуск -->
+  <div class="launch-overlay" id="launchOverlay">
+    <div class="launch-label">Скрипт готов к запуску</div>
+    <button class="btn btn-launch" id="overlayLaunchBtn">Пуск • 2027</button>
+  </div>
+
+  <!-- Курсор мыши -->
+  <svg class="mouse-cursor" id="mouseCursor" viewBox="0 0 28 28" fill="none">
+    <path d="M5 3L23 14.5L14.2 16.5L10.2 25L5 3Z" fill="#ffffff" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/>
+  </svg>
+
+  <!-- Символьная ёлка поверх потока 0 и 1 -->
+  <div class="tree-overlay" id="treeOverlay">
+    <div class="tree-card">
+      <div class="tree-ascii" id="treeAscii"></div>
+
+      <div class="after" id="after">
+        <div class="title">С Новым 2027 годом!</div>
+        <p class="wish" id="wish"></p>
+        <div class="actions">
+          <button class="btn" id="nextWishBtn">Ещё пожелание</button>
+          <button class="btn-ghost" id="restartBtn">Повторить сцену</button>
+        </div>
+        <div class="footer">Код &amp; Строка | @codelinestudio</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const command = 'print("Привет, 2027 год!")';
+    const typedEl = document.getElementById('typed');
+    const inlineRunBtn = document.getElementById('inlineRunBtn');
+    const workspace = document.getElementById('workspace');
+    const launchOverlay = document.getElementById('launchOverlay');
+    const overlayLaunchBtn = document.getElementById('overlayLaunchBtn');
+    const mouseCursor = document.getElementById('mouseCursor');
+    const matrixCanvas = document.getElementById('matrix');
+    const treeOverlay = document.getElementById('treeOverlay');
+    const treeAscii = document.getElementById('treeAscii');
+    const afterEl = document.getElementById('after');
+    const wishEl = document.getElementById('wish');
+    const handLeft = document.getElementById('handLeft');
+    const handRight = document.getElementById('handRight');
+
+    // Символьная ёлка, скроенная как настоящая пышная ель
+    const treeRows = [
+      '<span class="star">★</span>',
+      '<span class="l">/</span><span class="lh">*</span><span class="l">\\</span>',
+      '<span class="l">/</span><span class="lh">*</span><span class="y">o</span><span class="lh">*</span><span class="l">\\</span>',
+      '<span class="l">/</span><span class="lh">*</span><span class="r">o</span><span class="l">*</span><span class="b">o</span><span class="lh">*</span><span class="l">\\</span>',
+      '<span class="l">/</span><span class="lh">**</span><span class="l">~</span><span class="y">o</span><span class="l">~</span><span class="lh">**</span><span class="l">\\</span>',
+      '<span class="l">/_</span><span class="lh">*</span><span class="b">o</span><span class="l">~</span><span class="r">o</span><span class="l">~</span><span class="p">o</span><span class="lh">*</span><span class="l">_\\</span>',
+      '<span class="l">/</span><span class="lh">*</span><span class="l">~</span><span class="y">o</span><span class="lh">*</span><span class="b">o</span><span class="lh">*</span><span class="r">o</span><span class="l">~</span><span class="lh">*</span><span class="l">\\</span>',
+      '<span class="l">/</span><span class="lh">**</span><span class="r">o</span><span class="l">~</span><span class="lh">*</span><span class="p">o</span><span class="lh">*</span><span class="l">~</span><span class="y">o</span><span class="lh">**</span><span class="l">\\</span>',
+      '<span class="l">/_</span><span class="lh">*</span><span class="b">o</span><span class="l">~</span><span class="lh">*</span><span class="r">o</span><span class="lh">*</span><span class="y">o</span><span class="lh">*</span><span class="l">~</span><span class="p">o</span><span class="lh">*</span><span class="l">_\\</span>',
+      '<span class="l">/</span><span class="lh">*</span><span class="l">~</span><span class="y">o</span><span class="lh">**</span><span class="b">o</span><span class="l">~</span><span class="lh">*</span><span class="r">o</span><span class="lh">**</span><span class="l">~</span><span class="lh">*</span><span class="l">\\</span>',
+      '<span class="l">/</span><span class="lh">**</span><span class="r">o</span><span class="l">~</span><span class="p">o</span><span class="lh">**</span><span class="y">o</span><span class="lh">**</span><span class="b">o</span><span class="l">~</span><span class="r">o</span><span class="lh">**</span><span class="l">\\</span>',
+      '<span class="l">/</span><span class="lh">***</span><span class="b">o</span><span class="l">~</span><span class="lh">*</span><span class="r">o</span><span class="lh">*</span><span class="y">o</span><span class="lh">*</span><span class="l">~</span><span class="p">o</span><span class="lh">***</span><span class="l">\\</span>',
+      '<span class="l">/___</span><span class="lh">*</span><span class="y">o</span><span class="l">~</span><span class="b">o</span><span class="l">~</span><span class="r">o</span><span class="l">~</span><span class="p">o</span><span class="l">~</span><span class="y">o</span><span class="lh">*</span><span class="l">___\\</span>',
+      '<span class="tr">|||||</span>',
+      '<span class="tr">|||||</span>',
+      '<span class="gr">~~~</span> <span class="tr">|||||</span> <span class="gr">~~~</span>'
+    ];
+
+    const wishes = [
+      'Пусть в 2027-м каждый проект запускается с первого раза, без багов и лишнего стресса.',
+      'Чистого кода, адекватных заказчиков и чтобы все идеи доходили до релиза.',
+      'Здоровья, сил и спокойствия. Всё остальное соберётся.',
+      'Пусть боты не падают, сайты грузятся быстро, а доход растёт.'
+    ];
+
+    let timers = [];
+    let wishIdx = 0;
+    let matrixTimer = null;
+
+    function clearTimers() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      document.querySelectorAll('.key.active').forEach(k => k.classList.remove('active'));
+      handLeft.classList.remove('tap');
+      handRight.classList.remove('tap');
+    }
+
+    function formatPython(str) {
+      if (str.startsWith('print(')) {
+        const rest = str.slice(6);
+        const hasClose = rest.endsWith(')');
+        const inner = hasClose ? rest.slice(0, -1) : rest;
+        return `<span class="typed-fn">print</span><span class="typed-par">(</span><span class="typed-str">${inner}</span>${hasClose ? '<span class="typed-par">)</span>' : ''}`;
+      }
+      return `<span class="typed-fn">${str}</span>`;
+    }
+
+    function flashKey(ch, idx) {
+      const lower = ch.toLowerCase();
+      let target = document.querySelector(`.key[data-k="${CSS.escape(lower)}"]`);
+      if (!target) {
+        const fallback = ['a','s','d','f','j','k','l','e','i','o','n','r'];
+        target = document.querySelector(`.key[data-k="${fallback[idx % fallback.length]}"]`);
+      }
+      const hand = idx % 2 === 0 ? handLeft : handRight;
+      hand.classList.add('tap');
+      if (target) target.classList.add('active');
+      timers.push(setTimeout(() => {
+        hand.classList.remove('tap');
+        if (target) target.classList.remove('active');
+      }, 90));
+    }
+
+    function moveCursorTo(el, cb) {
+      const rect = el.getBoundingClientRect();
+      const targetX = rect.left + rect.width * 0.65;
+      const targetY = rect.top + rect.height * 0.65;
+
+      mouseCursor.style.left = `${window.innerWidth * 0.78}px`;
+      mouseCursor.style.top = `${window.innerHeight * 0.82}px`;
+      mouseCursor.classList.add('visible');
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          mouseCursor.style.left = `${targetX}px`;
+          mouseCursor.style.top = `${targetY}px`;
+        });
+      });
+
+      timers.push(setTimeout(() => {
+        el.classList.add('hover-sim');
+        mouseCursor.classList.add('clicking');
+        el.classList.add('click-sim');
+      }, 680));
+
+      timers.push(setTimeout(() => {
+        mouseCursor.classList.remove('clicking');
+        el.classList.remove('click-sim');
+        if (cb) cb();
+      }, 880));
+
+      timers.push(setTimeout(() => {
+        mouseCursor.classList.remove('visible');
+        el.classList.remove('hover-sim');
+      }, 1150));
+    }
+
+    // Матрица из цифр 0 и 1 на зелёном фоне
+    const mCtx = matrixCanvas.getContext('2d');
+    const fontSize = 16;
+    let columns = 0;
+    let drops = [];
+
+    function resizeMatrix() {
+      matrixCanvas.width = window.innerWidth;
+      matrixCanvas.height = window.innerHeight;
+      columns = Math.floor(matrixCanvas.width / fontSize);
+      drops = Array.from({ length: columns }, () => Math.floor(Math.random() * -40));
+    }
+
+    function drawMatrix() {
+      mCtx.fillStyle = 'rgba(2, 18, 8, 0.14)';
+      mCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+
+      mCtx.font = `bold ${fontSize}px ui-monospace, monospace`;
+
+      for (let i = 0; i < drops.length; i++) {
+        const digit = Math.random() > 0.5 ? '1' : '0';
+        const x = i * fontSize;
+        const y = drops[i] * fontSize;
+
+        mCtx.fillStyle = Math.random() > 0.92 ? '#bbf7d0' : '#22c55e';
+        mCtx.fillText(digit, x, y);
+
+        if (y > matrixCanvas.height && Math.random() > 0.975) {
+          drops[i] = 0;
+        }
+        drops[i]++;
+      }
+    }
+
+    function startMatrix() {
+      resizeMatrix();
+      mCtx.fillStyle = '#021208';
+      mCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+      matrixCanvas.classList.add('show');
+      if (matrixTimer) clearInterval(matrixTimer);
+      matrixTimer = setInterval(drawMatrix, 42);
+    }
+
+    function stopMatrix() {
+      matrixCanvas.classList.remove('show');
+      if (matrixTimer) {
+        clearInterval(matrixTimer);
+        matrixTimer = null;
+      }
+    }
+
+    function showTreeScene() {
+      launchOverlay.classList.remove('show');
+      afterEl.classList.remove('show');
+      treeAscii.innerHTML = treeRows
+        .map((row, i) => `<div class="t-row" id="tr-${i}">${row}</div>`)
+        .join('');
+
+      // 1. Включается поток 0 и 1 на зелёном фоне
+      startMatrix();
+
+      // 2. Через паузу появляется карточка и построчно собирается символьная ёлка
+      timers.push(setTimeout(() => {
+        treeOverlay.classList.add('show');
+        treeRows.forEach((_, idx) => {
+          timers.push(setTimeout(() => {
+            const el = document.getElementById(`tr-${idx}`);
+            if (el) el.classList.add('show');
+          }, 120 + idx * 105));
+        });
+
+        const doneAt = 120 + treeRows.length * 105 + 220;
+        timers.push(setTimeout(() => {
+          wishIdx = 0;
+          wishEl.textContent = wishes[wishIdx];
+          afterEl.classList.add('show');
+        }, doneAt));
+      }, 1500));
+    }
+
+    function startSequence() {
+      clearTimers();
+      stopMatrix();
+      treeOverlay.classList.remove('show');
+      launchOverlay.classList.remove('show');
+      workspace.classList.remove('dimmed');
+      inlineRunBtn.style.opacity = '0';
+      inlineRunBtn.style.pointerEvents = 'none';
+      typedEl.innerHTML = '';
+
+      let i = 0;
+      function typeStep() {
+        if (i < command.length) {
+          const ch = command[i];
+          typedEl.innerHTML = formatPython(command.slice(0, i + 1));
+          flashKey(ch, i);
+          i++;
+          timers.push(setTimeout(typeStep, ch === ' ' ? 105 : 70 + Math.random() * 45));
+        } else {
+          flashKey('enter', 1);
+          timers.push(setTimeout(() => {
+            inlineRunBtn.style.opacity = '1';
+            inlineRunBtn.style.pointerEvents = 'auto';
+          }, 260));
+
+          timers.push(setTimeout(() => {
+            moveCursorTo(inlineRunBtn, () => {
+              workspace.classList.add('dimmed');
+              launchOverlay.classList.add('show');
+            });
+          }, 620));
+        }
+      }
+
+      timers.push(setTimeout(typeStep, 350));
+    }
+
+    overlayLaunchBtn.addEventListener('click', showTreeScene);
+    inlineRunBtn.addEventListener('click', () => {
+      workspace.classList.add('dimmed');
+      launchOverlay.classList.add('show');
+    });
+
+    document.getElementById('nextWishBtn').addEventListener('click', () => {
+      wishIdx = (wishIdx + 1) % wishes.length;
+      wishEl.textContent = wishes[wishIdx];
+    });
+
+    document.getElementById('restartBtn').addEventListener('click', startSequence);
+
+    window.addEventListener('resize', () => {
+      resize();
+      if (matrixTimer) resizeMatrix();
+    });
+
+    // Снег на стартовом экране
+    const canvas = document.getElementById('snow');
+    const ctx = canvas.getContext('2d');
+    let w, h;
+    const flakes = [];
+
+    function resize() {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+    }
+    resize();
+
+    for (let i = 0; i < 65; i++) {
+      flakes.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 2 + 0.8,
+        vy: Math.random() * 0.9 + 0.35,
+        vx: Math.random() * 0.45 - 0.22
+      });
+    }
+
+    function snow() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.beginPath();
+      for (const f of flakes) {
+        ctx.moveTo(f.x, f.y);
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      for (const f of flakes) {
+        f.y += f.vy;
+        f.x += f.vx;
+        if (f.y > h) { f.y = -4; f.x = Math.random() * w; }
+        if (f.x > w) f.x = 0;
+        if (f.x < 0) f.x = w;
+      }
+      requestAnimationFrame(snow);
+    }
+    snow();
+
+    startSequence();
+  </script>
+</body>
+</html>open-tree.html
